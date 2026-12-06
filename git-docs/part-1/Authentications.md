@@ -3,7 +3,6 @@
 
 When interacting with a remote repository via the Git CLI, authentication is performed using one of two primary mechanisms. These are not separate from the CLI, but the underlying protocols used by Git to securely communicate with remote systems.
 ## 1. SSH (Typically for Humans)
-
 SSH is based on a public-private key pair, where your machine is registered with the remote system using a public key, and authentication is performed using the corresponding private key.
 
   -  Authentication model: Asymmetric key-based challenge-response authentication, where the server verifies possession of the private key without it ever being transmitted over the network
@@ -73,64 +72,299 @@ In real-world environments, the choice between SSH and tokens is influenced less
 
 
 ## Step 1: Generate SSH Keys & Connect to GitHub
-Generate SSH Key
+> **Reference:** For a complete step-by-step guide, refer to the official GitHub documentation:
+> [https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent?platform=mac](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent?platform=mac)
+
+Before our local machine can push code to GitHub, we must establish **trust between our machine and GitHub**. This trust ensures that when our machine attempts to perform operations like `git push` or `git pull`, GitHub can verify that the request is coming from an authorized source.
+
+This trust is established using **SSH keys**.
+
+---
+
+### Generate SSH Key
 
 Run:
-```sh
+
+~~~bash
 ssh-keygen -t ed25519 -C "your_email@example.com" -f ~/.ssh/yogaw_github_ed25519
+~~~
 
-```
+This command generates a **public-private key pair**.
 
-This command generates a public-private key pair.
-
-    The private key remains on your machine and must never be shared.
-    The public key is added to GitHub, allowing GitHub to recognize your machine.
+* The **private key** remains on your machine and must never be shared.
+* The **public key** is added to GitHub, allowing GitHub to recognize your machine.
 
 Let us understand the flags:
 
-    **-t ed25519** Specifies the type of key to generate. Ed25519 is a modern, secure, and recommended algorithm.
+* **`-t ed25519`**
+  Specifies the type of key to generate. Ed25519 is a modern, secure, and recommended algorithm.
 
-    -C Adds a comment to the key. This is simply metadata used for identification and is not limited to email addresses. In practice, developers use their email so platforms like GitHub can associate the key with their account.
+* **`-C`**
+  Adds a comment to the key. This is simply metadata used for identification and is not limited to email addresses. In practice, developers use their email so platforms like GitHub can associate the key with their account.
 
-    -f Specifies the file name and location of the key. This becomes especially important when managing multiple keys.
+* **`-f`**
+  Specifies the file name and location of the key. This becomes especially important when managing multiple keys.
 
-    Note: The value passed with -C does not play any role in authentication. It is only used for identification.
+> **Note:** The value passed with `-C` does not play any role in authentication. It is only used for identification.
 
-Add Key to SSH Agent
+---
 
-In the previous step, we generated an SSH key, which is stored as a private key file on our system. However, SSH does not always know which key to use for authentication with a remote like GitHub, especially when multiple private keys exist on the same machine.
+
+### Add Key to SSH Agent
+
+In the previous step, we generated an SSH key, which is stored as a **private key file on our system**.
+However, SSH does not always know **which key to use** for authentication with a remote like GitHub, especially when multiple private keys exist on the same machine.
 
 By default, SSH can:
 
-    use keys from the SSH agent (memory)
-    fall back to default identity files on disk (e.g., ~/.ssh/id_ed25519, id_rsa)
+* use keys from the **SSH agent (memory)**
+* fall back to **default identity files on disk** (e.g., `~/.ssh/id_ed25519`, `id_rsa`)
 
 This creates two practical challenges:
 
-    SSH may try multiple keys sequentially, leading to ambiguity
-    Passphrase-protected keys would require repeated manual entry
+* SSH may try **multiple keys sequentially**, leading to ambiguity
+* Passphrase-protected keys would require **repeated manual entry**
 
-To solve this, SSH uses a background process called the SSH agent, which loads private keys into memory and makes them available to SSH clients during authentication.
-```sh
+---
+
+To solve this, SSH uses a background process called the **SSH agent**, which loads private keys into memory and makes them available to SSH clients during authentication.
+
+```bash
 eval "$(ssh-agent -s)"
-ssh-add ~/.ssh/yogaw_github_ed25519
+ssh-add ~/.ssh/cwvj_github_ed25519
 ```
-    ssh-agent → Starts a background process that manages keys
-    ssh-add → Loads your private key into the agent for use during authentication
 
-Verify Loaded Keys
+* **`ssh-agent`** → Starts a background process that manages keys
+* **`ssh-add`** → Loads your private key into the agent for use during authentication
 
+---
+
+#### Verify Loaded Keys
+
+```bash
 ssh-add -l
+```
 
-    Lists all keys currently loaded in the SSH agent
-    Confirms whether your key is available for authentication
+* Lists all keys currently loaded in the SSH agent
+* Confirms whether your key is **available for authentication**
 
 Example output:
 
+```text
 256 SHA256:abc123... ~/.ssh/yogaw_github_ed25519 (ED25519)
+```
 
 If no keys are loaded:
 
+```text
 The agent has no identities.
+```
 
-→ This means your key is not currently in memory, and you need to run ssh-add again
+→ This means your key is **not currently in memory**, and you need to run `ssh-add` again
+
+### What Actually Happens During Authentication
+
+When you run:
+
+```bash
+git push
+```
+
+Git establishes an SSH connection to:
+
+```bash
+git@github.com
+```
+
+During this process:
+
+1. SSH first checks if an **SSH agent** is running
+2. If present, it tries **keys loaded in the agent**
+3. If needed, it may also try **default identity files from disk**
+4. The server checks if any presented key matches a registered user
+5. If a match is found, authentication succeeds
+
+> **Important:** SSH does **not send the private key**. It uses it to **sign a challenge**, proving identity.
+
+---
+
+Without the SSH agent:
+
+* authentication can still work
+* but SSH may:
+
+  * prompt repeatedly for passphrase
+  * try multiple keys sequentially
+  * hit server-side limits (too many failed attempts)
+
+---
+
+**Remove Key from SSH Agent (if needed)**
+
+```bash
+# Option 1: Remove specific key
+ssh-add -d ~/.ssh/cwvj_github_ed25519
+
+# Option 2: Remove all loaded keys
+ssh-add -D
+```
+
+---
+
+### Managing SSH Keys in Real-World Setups
+
+At this point, your SSH setup works correctly for basic usage.
+However, as soon as you move beyond a single repository or a single account, two common problems begin to surface.
+
+---
+
+#### 1. Keys are not persistent
+
+The SSH agent stores keys **only in memory**, not on disk.
+
+This means:
+
+* when your system restarts, the agent process is reset
+* all previously loaded keys are removed from memory
+* your private key still exists on disk (`~/.ssh/...`), but is no longer actively used
+
+As a result, even if your repository was working earlier, authentication may fail after a reboot until you manually run:
+
+```bash
+ssh-add ~/.ssh/cwvj_github_ed25519
+```
+
+---
+
+### 2. Multiple keys create ambiguity
+
+In real-world environments, it is common to have **multiple SSH keys**, for example:
+
+* separate keys for personal and work GitHub accounts
+* different keys across machines
+* project-specific or organization-specific keys
+
+A common pattern is:
+
+> **one identity (account) → one SSH key**
+
+---
+
+Now consider:
+
+```bash
+git@github.com:CloudWithVarJosh/cwvj-git-practice.git
+git@github.com:acme-corp/payment-service.git
+```
+
+If both accounts are configured on the same machine, SSH must decide:
+
+> **Which private key should be used for this connection?**
+
+---
+
+By default, SSH behaves as follows:
+
+> It tries keys from the SSH agent first, and may also try default identity files from disk until a match is found
+
+---
+
+#### Why this becomes a problem
+
+Even though SSH tries keys sequentially, this introduces real issues:
+
+* authentication becomes slower (multiple attempts)
+* order of keys affects behavior (agent order + default identities)
+* servers may reject connections after too many failed attempts
+* debugging becomes difficult in multi-account setups
+
+---
+
+What we want instead is:
+
+> **deterministic key selection** → a specific key is always used for a specific connection
+
+---
+
+> **Note:**
+> By default, SSH may try multiple keys (agent + default files), which can cause ambiguity.
+> Using `IdentitiesOnly yes` ensures only explicitly configured keys are used.
+
+---
+
+#### Solution: SSH Configuration
+
+To address both persistence and ambiguity, we use:
+
+```bash
+~/.ssh/config
+```
+
+This file allows us to define **explicit rules for how SSH selects keys**.
+
+---
+
+Before writing config:
+
+```bash
+git@github.com
+```
+
+* `github.com` → remote host
+* `git` → SSH user (not your GitHub username)
+
+Your identity is determined by the **SSH key presented**, not the username.
+
+---
+
+#### What SSH Config Solves
+
+* **Key selection** → correct key always used
+* **Reduced ambiguity** → no trial-and-error
+* **Better UX** → optional auto-loading into agent
+
+> SSH config does not persist keys, but ensures **correct key selection**
+
+---
+
+#### Example: Single Account Setup
+
+```bash
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/cwvj_github_ed25519
+  AddKeysToAgent yes
+```
+
+---
+
+#### Example: Multiple Accounts
+
+```bash
+Host github-personal
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/personal_ed25519
+
+Host github-work
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/work_ed25519
+```
+
+---
+
+Update remotes:
+
+```bash
+git@github-personal:CloudWithVarJosh/cwvj-git-practice.git
+git@github-work:acme-corp/payment-service.git
+```
+
+
+> SSH keys establish **identity**, Git platforms enforce **authorization**, and SSH config ensures the **correct identity is used consistently**.
+
+---
+
+
