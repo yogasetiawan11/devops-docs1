@@ -29,8 +29,3 @@ Here are a few key differences between Python and compiled languages like C# or 
 **Indentation Rules:** Unlike many other languages that use brackets (for example, `{}`) to define the scope of functions or code blocks, Python relies strictly on indentation. If you break the indentation, Python considers the function or block to have ended.
 
 **Environment Dependencies:** Because it is an interpreted scripting language, Python requires the Python runtime to be installed on the target machine where the script runs. This is one reason why using tools like Docker is advantageous, as it packages the required environment, ensuring portability and resolving potential version conflicts. 
-
-## Fucntions
-
-## Variable 
-Python, a variable is essentially a container used to store data in the computer's memory so that it can be used or referenced later in your program
